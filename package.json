@@ -1,0 +1,48 @@
+{
+  "name": "nx-virtual",
+  "version": "1.0.0",
+  "description": "NX Virtual — VirtualBox-style virtual machine manager powered by the QEMU engine",
+  "main": "dist-electron/main/main.js",
+  "author": "Nex Academy (nxeacademy)",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build:renderer": "vite build",
+    "build:main": "tsc -p tsconfig.main.json",
+    "build": "npm run build:renderer && npm run build:main",
+    "test": "vitest run",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --win"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3",
+    "typescript": "^5.5.0",
+    "vite": "^5.3.0",
+    "vitest": "^1.6.0"
+  },
+  "build": {
+    "appId": "com.nxeacademy.nxvirtual",
+    "productName": "NX Virtual",
+    "directories": { "output": "release" },
+    "files": ["dist-electron/**", "dist-renderer/**", "package.json"],
+    "extraResources": [{ "from": "qemu", "to": "qemu", "filter": ["**/*"] }],
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": { "artifactName": "NX-Virtual-Setup.${ext}", "oneClick": false, "allowToChangeInstallationDirectory": true, "shortcutName": "NX Virtual" },
+    "portable": { "artifactName": "NX-Virtual-Portable.${ext}" }
+  }
+}

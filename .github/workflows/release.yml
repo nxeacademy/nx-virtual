@@ -1,0 +1,53 @@
+name: Build Windows Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Stage bundled QEMU engine
+        shell: pwsh
+        run: ./scripts/fetch-qemu.ps1
+      - name: Build app (renderer + main)
+        run: npm run build
+      - name: Package Windows EXEs (NSIS Setup + Portable)
+        run: npx electron-builder --win nsis portable --publish never
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify artifacts
+        shell: pwsh
+        run: |
+          Get-ChildItem release -Filter *.exe | Select-Object Name, Length
+          if (-not (Test-Path 'release/NX-Virtual-Setup.exe')) { throw 'Setup exe missing' }
+          if (-not (Test-Path 'release/NX-Virtual-Portable.exe')) { throw 'Portable exe missing' }
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nx-virtual-windows
+          path: |
+            release/NX-Virtual-Setup.exe
+            release/NX-Virtual-Portable.exe
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/NX-Virtual-Setup.exe
+            release/NX-Virtual-Portable.exe
+          body: |
+            NX Virtual ${{ github.ref_name }} — VirtualBox-style VM manager powered by the bundled QEMU engine.
+            Unsigned builds: Windows SmartScreen may warn on first run (More info → Run anyway).
+            Hardware acceleration (WHPX) is used when available; otherwise VMs run in emulation (TCG) and the app labels this honestly.
