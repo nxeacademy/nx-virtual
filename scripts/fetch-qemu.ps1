@@ -8,16 +8,18 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $dest = Join-Path $root 'qemu'
 $tmp = Join-Path $env:TEMP 'nxvirtual-qemu'
-$repo = 'https://repo.msys2.org/mingw/mingw64'
+$repo = 'https://repo.msys2.org/mingw/ucrt64'
+$dbName = 'ucrt64.db'
+$treePrefix = 'ucrt64'
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 
 Write-Host 'Downloading repo database...'
-$dbFile = Join-Path $tmp 'mingw64.db'
-Invoke-WebRequest -Uri "$repo/mingw64.db" -OutFile $dbFile -UseBasicParsing
+$dbFile = Join-Path $tmp $dbName
+Invoke-WebRequest -Uri "$repo/$dbName" -OutFile $dbFile -UseBasicParsing
 $dbDir = Join-Path $tmp 'db'
 New-Item -ItemType Directory -Force -Path $dbDir | Out-Null
-& tar.exe -xzf $dbFile -C $dbDir
-if ($LASTEXITCODE -ne 0) { throw 'Failed to extract mingw64.db' }
+& tar.exe -xf $dbFile -C $dbDir
+if ($LASTEXITCODE -ne 0) { throw 'Failed to extract repo db' }
 
 # Parse desc files: name -> version, depends[]
 $pkgs = @{}
@@ -37,7 +39,7 @@ Get-ChildItem $dbDir -Directory | ForEach-Object {
 Write-Host "Repo database parsed: $($pkgs.Count) packages"
 
 # BFS dependency closure (mingw packages only; mingw binaries do not need msys pkgs)
-$seeds = @('mingw-w64-x86_64-qemu', 'mingw-w64-x86_64-qemu-image-util')
+$seeds = @('mingw-w64-ucrt-x86_64-qemu', 'mingw-w64-ucrt-x86_64-qemu-image-util')
 $closure = [System.Collections.Generic.HashSet[string]]::new()
 $queue = [System.Collections.Generic.Queue[string]]::new()
 foreach ($s in $seeds) {
@@ -64,8 +66,8 @@ foreach ($name in $closure) {
 }
 Write-Host 'Closure downloaded and extracted.'
 
-$binDir = Join-Path $tree 'mingw64\bin'
-$shareQemu = Join-Path $tree 'mingw64\share\qemu'
+$binDir = Join-Path $tree "$treePrefix\bin"
+$shareQemu = Join-Path $tree "$treePrefix\share\qemu"
 if (-not (Test-Path (Join-Path $binDir 'qemu-system-x86_64.exe'))) { throw 'qemu-system-x86_64.exe missing from closure tree' }
 if (-not (Test-Path (Join-Path $binDir 'qemu-img.exe'))) { throw 'qemu-img.exe missing from closure tree' }
 if (-not (Test-Path $shareQemu)) { throw 'share/qemu missing from closure tree' }
