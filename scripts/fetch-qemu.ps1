@@ -34,8 +34,16 @@ Get-ChildItem $dbDir -Directory | ForEach-Object {
   if ($depBlock) {
     $deps = $depBlock -split '\r?\n' | ForEach-Object { ($_ -split '[<>=]')[0].Trim() } | Where-Object { $_ }
   }
-  if ($name) { $pkgs[$name] = @{ Version = $version; Deps = $deps } }
+  $provBlock = [regex]::Match($desc, '(?s)%PROVIDES%\s*\r?\n(.*?)(?=\r?\n%|\z)').Groups[1].Value
+  $provides = @()
+  if ($provBlock) {
+    $provides = $provBlock -split '\r?\n' | ForEach-Object { ($_ -split '[<>=]')[0].Trim() } | Where-Object { $_ }
+  }
+  if ($name) { $pkgs[$name] = @{ Version = $version; Deps = $deps; Provides = $provides } }
 }
+# Virtual-name map (e.g. mingw-w64-ucrt-x86_64-SDL2 is provided by sdl2-compat)
+$providesMap = @{}
+foreach ($k in $pkgs.Keys) { foreach ($v in $pkgs[$k].Provides) { if (-not $providesMap.ContainsKey($v)) { $providesMap[$v] = $k } } }
 Write-Host "Repo database parsed: $($pkgs.Count) packages"
 
 # BFS dependency closure (mingw packages only; mingw binaries do not need msys pkgs)
@@ -49,7 +57,11 @@ foreach ($s in $seeds) {
 while ($queue.Count -gt 0) {
   $cur = $queue.Dequeue()
   foreach ($d in $pkgs[$cur].Deps) {
-    if ($d -like 'mingw-w64-*' -and $pkgs.ContainsKey($d) -and $closure.Add($d)) { $queue.Enqueue($d) }
+    if ($d -notlike 'mingw-w64-*') { continue }
+    $real = $null
+    if ($pkgs.ContainsKey($d)) { $real = $d }
+    elseif ($providesMap.ContainsKey($d)) { $real = $providesMap[$d] }
+    if ($real -and $closure.Add($real)) { $queue.Enqueue($real) }
   }
 }
 Write-Host "Dependency closure: $($closure.Count) packages"
