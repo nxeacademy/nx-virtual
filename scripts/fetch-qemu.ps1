@@ -82,7 +82,25 @@ Copy-Item $shareQemu (Join-Path $dest 'share\qemu') -Recurse -Force
 
 & (Join-Path $dest 'qemu-img.exe') --version
 if ($LASTEXITCODE -ne 0) { throw 'Staged qemu-img.exe does not run.' }
-& (Join-Path $dest 'qemu-system-x86_64.exe') --version
-if ($LASTEXITCODE -ne 0) { throw 'Staged qemu-system-x86_64.exe does not run.' }
+$sysOut = & (Join-Path $dest 'qemu-system-x86_64.exe') --version 2>&1
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "Staged qemu-system failed: exit=$LASTEXITCODE out=$sysOut"
+  $treeDlls = (Get-ChildItem (Join-Path $binDir '*.dll')).Count
+  $destDlls = (Get-ChildItem (Join-Path $dest '*.dll')).Count
+  Write-Host "DLL count: tree bin=$treeDlls staged=$destDlls"
+  $env:PATH = "$binDir;$env:PATH"
+  $treeOut = & (Join-Path $binDir 'qemu-system-x86_64.exe') --version 2>&1
+  Write-Host "Tree run: exit=$LASTEXITCODE out=$treeOut"
+  # Which DLLs does the exe import that are absent from the staged folder?
+  $bytes = [System.IO.File]::ReadAllBytes((Join-Path $binDir 'qemu-system-x86_64.exe'))
+  $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
+  $imports = [regex]::Matches($ascii, '[A-Za-z0-9_.+-]+\.dll') | ForEach-Object { $_.Value } | Sort-Object -Unique
+  foreach ($imp in $imports) {
+    if (-not (Test-Path (Join-Path $dest $imp)) -and -not (Test-Path (Join-Path $env:SystemRoot "System32\$imp"))) {
+      Write-Host "MISSING DLL: $imp"
+    }
+  }
+  throw 'Staged qemu-system-x86_64.exe does not run.'
+}
 $size = (Get-ChildItem $dest -Recurse | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ("QEMU engine staged OK ({0:N1} MB)." -f $size)
