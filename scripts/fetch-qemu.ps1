@@ -1,36 +1,45 @@
-# Downloads the official QEMU for Windows build (weilnetz) and extracts it into ./qemu
-# so electron-builder can bundle the engine as extraResources.
+# Stages the QEMU engine into ./qemu for electron-builder (extraResources).
+# Source: MSYS2 mingw64 package (the weilnetz installer site currently serves an
+# invalid TLS certificate, so it cannot be used safely from CI).
+# Layout produced (same as the official QEMU for Windows install):
+#   qemu/qemu-system-x86_64.exe, qemu/qemu-img.exe, qemu/*.dll, qemu/share/qemu/*
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $dest = Join-Path $root 'qemu'
 $tmp = Join-Path $env:TEMP 'nxvirtual-qemu'
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 
-Write-Host 'Finding latest QEMU for Windows build...'
-$base = 'https://qemu.weilnetz.de/w64/'
-$years = (Invoke-WebRequest -Uri $base -UseBasicParsing).Links | ForEach-Object { $_.href } |
-  Where-Object { $_ -match '^\d{4}/$' } | Sort-Object -Descending
-if (-not $years) { throw 'Could not list QEMU year folders.' }
-$yearUrl = $base + $years[0]
-$setup = (Invoke-WebRequest -Uri $yearUrl -UseBasicParsing).Links | ForEach-Object { $_.href } |
-  Where-Object { $_ -match '^qemu-w64-setup-\d+\.exe$' } | Sort-Object -Descending | Select-Object -First 1
-if (-not $setup) { throw 'Could not find qemu-w64-setup exe.' }
-$url = $yearUrl + $setup
+$mirror = 'https://mirror.msys2.org/mingw/mingw64/'
+Write-Host "Listing $mirror"
+$html = (Invoke-WebRequest -Uri $mirror -UseBasicParsing).Content
+$matches = [regex]::Matches($html, 'mingw-w64-x86_64-qemu-[0-9][^"'' ]*?-any\.pkg\.tar\.zst') |
+  ForEach-Object { $_.Value } | Sort-Object -Unique
+if (-not $matches) { throw 'QEMU package not found in MSYS2 mirror listing.' }
+$pkg = $matches | Select-Object -Last 1
+$url = $mirror + $pkg
 Write-Host "Downloading $url"
-$exe = Join-Path $tmp $setup
-Invoke-WebRequest -Uri $url -OutFile $exe -UseBasicParsing
+$pkgFile = Join-Path $tmp $pkg
+Invoke-WebRequest -Uri $url -OutFile $pkgFile -UseBasicParsing
 
-$sevenZip = 'C:\Program Files\7-Zip\7z.exe'
-if (-not (Test-Path $sevenZip)) { throw '7-Zip not found on runner.' }
 $extract = Join-Path $tmp 'extracted'
-& $sevenZip x $exe "-o$extract" -y | Out-Null
+New-Item -ItemType Directory -Force -Path $extract | Out-Null
+# Windows bsdtar (tar.exe) supports zstd on current runner images.
+& tar.exe -xf $pkgFile -C $extract
+if ($LASTEXITCODE -ne 0) { throw "tar extraction failed with $LASTEXITCODE" }
 
-$sys = Get-ChildItem -Path $extract -Recurse -Filter 'qemu-system-x86_64.exe' | Select-Object -First 1
-if (-not $sys) { throw 'qemu-system-x86_64.exe not found in extracted installer.' }
-$qdir = $sys.Directory.FullName
-Write-Host "Copying QEMU from $qdir to $dest"
+$binDir = Join-Path $extract 'mingw64\bin'
+$shareDir = Join-Path $extract 'mingw64\share'
+if (-not (Test-Path (Join-Path $binDir 'qemu-system-x86_64.exe'))) { throw 'qemu-system-x86_64.exe not found in package.' }
+if (-not (Test-Path (Join-Path $binDir 'qemu-img.exe'))) { throw 'qemu-img.exe not found in package.' }
+
+Write-Host "Copying engine into $dest"
 Get-ChildItem $dest -Exclude 'README.txt' | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-Copy-Item -Path (Join-Path $qdir '*') -Destination $dest -Recurse -Force
-if (-not (Test-Path (Join-Path $dest 'qemu-img.exe'))) { throw 'qemu-img.exe missing after copy.' }
-Write-Host 'QEMU engine staged OK:'
-Get-ChildItem $dest -Filter '*.exe' | Select-Object -First 8 Name
+Copy-Item -Path (Join-Path $binDir '*') -Destination $dest -Recurse -Force
+Copy-Item -Path $shareDir -Destination (Join-Path $dest 'share') -Recurse -Force
+
+# Smoke check: the staged binaries must actually run.
+& (Join-Path $dest 'qemu-img.exe') --version
+if ($LASTEXITCODE -ne 0) { throw 'Staged qemu-img.exe does not run.' }
+& (Join-Path $dest 'qemu-system-x86_64.exe') --version
+if ($LASTEXITCODE -ne 0) { throw 'Staged qemu-system-x86_64.exe does not run.' }
+Write-Host 'QEMU engine staged OK.'
