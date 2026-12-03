@@ -25,8 +25,8 @@ jobs:
           msystem: MINGW64
           update: true
           install: >-
-            mingw-w64-x86_64-qemu-system-x86
-            mingw-w64-x86_64-qemu-tools
+            mingw-w64-x86_64-qemu
+            mingw-w64-x86_64-qemu-image-util
       - name: Stage bundled QEMU engine
         shell: pwsh
         run: ./scripts/stage-qemu.ps1 -MingwDir "${{ steps.msys2.outputs.msys2-location }}\mingw64"
