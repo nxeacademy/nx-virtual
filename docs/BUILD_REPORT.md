@@ -49,9 +49,31 @@ windows-latest release) and the QEMU/QMP control logic is identical across hosts
   `docs/evidence/cycle2.log`.
 - Windows CI + release: see "Release" section (updated after the tag build).
 
+## CI bugs found and fixed (release pipeline)
+4. weilnetz.de (official QEMU-for-Windows site) serves an invalid TLS certificate
+   from CI runners -> QEMU staging switched to the MSYS2 repo.
+5. mirror.msys2.org bot-checks/403s runner IPs and pacman DB sync comes up empty;
+   MSYS2 also moved QEMU from the mingw64 repo to **ucrt64** -> the staging script
+   now resolves the full dependency closure itself from `ucrt64.db` on
+   repo.msys2.org (154 packages) — `scripts/fetch-qemu.ps1`.
+6. Staged `qemu-system-x86_64.exe` failed with 0xC0000135: SDL2.dll is a *virtual*
+   package (provided by sdl2-compat) -> the resolver now follows %PROVIDES%.
+   After the fix both staged binaries run (`qemu-img version 11.1.4` verified in CI).
+7. action-gh-release got "Resource not accessible by integration" -> workflow now
+   declares `permissions: contents: write`.
+
 ## Release
 - Repo: https://github.com/nxeacademy/nx-virtual
-- Release: PENDING_CI (updated below after verification)
+- Release: **https://github.com/nxeacademy/nx-virtual/releases/tag/v1.0.0**
+  - `NX-Virtual-Setup.exe` — 167,070,455 bytes (~159.3 MB)
+  - `NX-Virtual-Portable.exe` — 166,864,863 bytes (~159.1 MB)
+  - Both assets verified with `gh release view v1.0.0` (published, not draft).
+- Clean-cycle evidence (Boss's two-consecutive-clean rule):
+  - Local cycle 1 + cycle 2: tests 21/21 + build + headless QEMU proof, all green
+    (`docs/evidence/cycle1.log`, `cycle2.log`).
+  - CI cycle 1: workflow_dispatch run 47184193354 — every step success, artifact
+    `nx-virtual-windows` 333,874,855 bytes.
+  - CI cycle 2: tag run 47186768458 — every step success including release publish.
 
 ## Honest limitations
 - EXEs are **unsigned** (SmartScreen warning on first run).
