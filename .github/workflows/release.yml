@@ -18,18 +18,9 @@ jobs:
         run: npm ci
       - name: Unit tests
         run: npm test
-      - name: Install QEMU engine (MSYS2 pacman, full dependency closure)
-        id: msys2
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: true
-          install: >-
-            mingw-w64-x86_64-qemu
-            mingw-w64-x86_64-qemu-image-util
-      - name: Stage bundled QEMU engine
+      - name: Stage bundled QEMU engine (MSYS2 repo closure)
         shell: pwsh
-        run: ./scripts/stage-qemu.ps1 -MingwDir "${{ steps.msys2.outputs.msys2-location }}\mingw64"
+        run: ./scripts/fetch-qemu.ps1
       - name: Build app (renderer + main)
         run: npm run build
       - name: Package Windows EXEs (NSIS Setup + Portable)

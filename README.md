@@ -34,7 +34,7 @@ npm run build   # renderer (Vite) + main process (tsc)
 npm start       # build + launch in Electron
 ```
 The Windows release is built by GitHub Actions (`.github/workflows/release.yml`);
-the QEMU engine is installed by CI via MSYS2 pacman, staged into `qemu/` by `scripts/stage-qemu.ps1`, and bundled
+the QEMU engine is resolved by CI from the MSYS2 repo (full dependency closure), staged into `qemu/` by `scripts/fetch-qemu.ps1`, and bundled
 as extraResources. At runtime the app also accepts a user-set QEMU folder or a
 system QEMU on PATH.
 
